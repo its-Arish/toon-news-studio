@@ -1,0 +1,140 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Hand-drawn toon example: emperor duel</title>
+<style>html,body{margin:0;background:#111}canvas{display:block;width:100vw;max-width:1280px}</style></head>
+<body>
+<canvas id="c" width="1280" height="720"></canvas>
+<script src="../inkline.js"></script>
+<script>
+/*
+ * Reference scene for the hand-drawn-toon skill: two ORIGINAL cartoon emperors
+ * charge on horseback and clash swords. Drawn in a 748x420 design space,
+ * scaled to the 1280x720 canvas. Animation poses change on twos (12 poses/s
+ * at 24 fps) and the line boil changes on the same beat.
+ *
+ * Browser preview: open this file; it loops.  Renderer: window.renderFrame(f).
+ */
+const C = document.getElementById('c'), ctx = C.getContext('2d');
+const DW = 748, DH = 420, K = C.height / DH;
+const { ell, pol, add, lerp, TAU } = Inkline;
+let ink = Inkline.canvas(ctx, { seed: 11, boilEvery: 2 });
+
+const SKIN = '#F2C18D', BOOT = '#3A2A20';
+const KITS = {
+  1: { horse: '#B9733F', far: '#8F5630', mane: '#4B2A16', tunic: '#3F6FB5', pants: '#7A5236', acc: '#C8423A', metal: '#E8B93A', hair: '#6B3E1E', cloth: '#C8423A' },
+  2: { horse: '#ECE6DA', far: '#C4BCAE', mane: '#5F5A55', tunic: '#4E8A7E', pants: '#3E3A36', acc: '#D9473B', metal: '#8FA6A8', hair: '#2A2522', cloth: '#E3B341' },
+};
+
+/* One horse + rider, built facing +x in local units, then scaled (k), tilted and mirrored (sx). */
+function duelist(ox, oy, sx, kit, sw, gallop) {
+  const P = KITS[kit], k = 1.3, w = gallop * TAU, by = -7 * Math.abs(Math.sin(w)), tl = .05 * Math.sin(w), c = Math.cos(tl), s = Math.sin(tl);
+  const T = p => { const x = p[0] * k, y = p[1] * k; return [ox + sx * (x * c - y * s), oy + by + x * s + y * c]; };
+  const m = a => a.map(T), at = (o, a) => m(a.map(q => add(o, q)));
+  const leg = (b, ang, fold, col, hind) => {
+    const kn = pol(b, 18, ang), ho = pol(kn, 18, hind ? ang + fold : ang - fold);
+    ink.limb(m([b, kn, ho]), [15, 10, 9], col);
+    ink.shape(at(ho, [[-6, -1], [6, -1], [7, 6], [-7, 6]]), BOOT, 1.8);
+  };
+  // far legs (darker shade = depth)
+  leg([26, 8], .6 * Math.sin(w + .5), .5 + .6 * Math.max(0, Math.cos(w + .5)), P.far);
+  leg([-38, 8], -.5 * Math.sin(w + 3.6), .4 + .4 * Math.max(0, Math.cos(w + 3.6)), P.far, 1);
+  // tail, body, head, ear
+  const tw = 7 * Math.sin(w * 1.2);
+  ink.shape(m([[-52, -14], [-70, -22 + tw * .5], [-88, -10 + tw], [-82, 2 + tw], [-66, 0], [-54, -4]]), P.mane, 2);
+  ink.shape(m([[-50, -20], [-58, 0], [-48, 22], [-10, 27], [30, 22], [48, 4], [46, -18], [20, -28], [-20, -28]]), P.horse, 2.4);
+  ink.shape(m([[26, -22], [38, -50], [50, -70], [70, -76], [90, -64], [98, -48], [90, -38], [72, -40], [56, -30], [46, -8]]), P.horse, 2.4);
+  ink.shape(m([[54, -70], [56, -90], [66, -74]]), P.horse, 2);
+  // spiky mane that flutters
+  const mn = [];
+  for (let i = 0; i <= 7; i++) {
+    mn.push(add(lerp([52, -74], [20, -28], i / 7), [-2, 0]));
+    if (i < 7) mn.push(add(lerp([52, -74], [20, -28], (i + .5) / 7), [-12, -4 + 3 * Math.sin(w * 1.3 + i)]));
+  }
+  ink.shape([...m(mn), ...m([[24, -26], [48, -70]])], P.mane, 1.8);
+  // horse face: big cartoon eye, angry brow, nostril, mouth
+  ink.shape(m(ell(74, -60, 6, 7)), '#FFFFFF', 1.6); ink.dot(...T([77, -59]), 2.6 * k, 3.2 * k, '#2A2018');
+  ink.line(m([[66, -70], [80, -66]]), 2.4); ink.line(m([[90, -52], [93, -48]]), 1.6); ink.line(m([[84, -41], [94, -44]]), 1.4);
+  // saddle cloth, near legs
+  ink.shape(m([[-18, -30], [24, -30], [26, -6], [-22, -4]]), P.cloth, 2); ink.line(m([[-18, -10], [24, -12]]), 1.2, { alpha: .7 });
+  leg([30, 10], .6 * Math.sin(w), .5 + .6 * Math.max(0, Math.cos(w)), P.horse);
+  leg([-36, 10], -.5 * Math.sin(w + 3.1), .4 + .4 * Math.max(0, Math.cos(w + 3.1)), P.horse, 1);
+  // rider: leg, cape, torso, belt
+  ink.limb(m([[2, -26], [16, -10], [11, 6]]), [13, 11, 9], P.pants);
+  ink.shape(at([11, 6], [[-6, -3], [-6, 6], [10, 7], [10, 1]]), BOOT, 1.8);
+  const cw = 6 * Math.sin(w * 1.5);
+  if (kit === 1) ink.shape(m([[-4, -64], [-28, -58 + cw * .5], [-50, -38 + cw], [-40, -24 + cw * .4], [-10, -32]]), P.acc, 2.2);
+  ink.shape(m([[-10, -62], [-13, -42], [-8, -26], [12, -26], [16, -42], [12, -62], [2, -66]]), P.tunic, 2.4);
+  if (kit === 2) for (let y = -58; y < -32; y += 7) ink.line(m([[-8, y], [0, y + 2], [8, y], [14, y + 2]]), 1, { alpha: .55 });
+  ink.line(m([[-11, -32], [14, -32]]), 2.6);
+  // rein arm + reins
+  ink.limb(m([[6, -58], [18, -46], [30, -42]]), [11, 9, 8], P.tunic); ink.shape(m(ell(31, -42, 4.5, 4.5)), SKIN, 1.6);
+  ink.line(m([[31, -42], [60, -44], [86, -44]]), 1.2, { alpha: .8 });
+  // head: big toon head, ear, nose, angry eye, yelling mouth
+  const Hd = [6, -88], hd = a => at(Hd, a);
+  ink.shape(hd([[-18, -6], [-16, -20], [-4, -26], [12, -24], [22, -12], [24, 2], [22, 12], [14, 20], [0, 22], [-12, 16], [-20, 6]]), SKIN, 2.4);
+  ink.shape(hd(ell(-6, 2, 4, 6)), '#E8AE7A', 1.6);
+  if (kit === 1) ink.shape(hd([[-14, 8], [-6, 18], [6, 30], [18, 26], [24, 14], [16, 18], [6, 15], [-4, 8]]), P.hair, 2);
+  ink.shape(hd([[19, -6], [31, -1], [29, 8], [20, 8]]), '#F0B482', 2);
+  if (kit === 2) ink.shape(hd([[12, 8], [24, 8], [34, 16], [26, 13], [18, 13], [10, 13]]), P.hair, 1.8);
+  ink.shape(hd([[10, 13], [22, 12], [23, 21], [13, 22]]), '#6A1F1F', 1.8); ink.shape(hd([[13, 19], [20, 18], [19, 22], [14, 22]]), '#D9707A', 0);
+  ink.shape(hd(ell(12, -6, 6, 7.5)), '#FFFFFF', 1.6); ink.dot(...T(add(Hd, [15.5, -5])), 2.6 * k, 3.4 * k, '#2A2018');
+  ink.line(hd([[3, -17], [19, -11]]), 3);
+  // headgear: crown (kit 1) or plumed helmet (kit 2)
+  if (kit === 1) {
+    ink.shape(hd([[-16, -19], [-17, -36], [-9, -27], [-1, -41], [6, -28], [14, -38], [17, -21]]), P.metal, 2);
+    [[-9, -23], [0, -24], [10, -22]].forEach(q => ink.shape(hd(ell(q[0], q[1], 2.2, 2.2)), '#C8423A', 1));
+  } else {
+    const pw = 5 * Math.sin(w * 1.4);
+    ink.shape(hd([[0, -32], [-10, -50 + pw], [-30, -56 + pw], [-44, -44 + pw], [-22, -40], [-8, -28]]), P.acc, 2);
+    ink.shape(hd([[-21, -8], [-19, -24], [0, -34], [18, -27], [23, -10]]), P.metal, 2.2);
+    ink.line(hd([[-24, -8], [27, -9]]), 3); ink.shape(hd([[-20, -6], [-24, 10], [-16, 14], [-14, -4]]), P.metal, 1.8);
+  }
+  // sword arm: sw 0 = raised back, 1 = full slash forward
+  const a = -1.7 + 1.3 * sw, SH = [8, -58], EL = add(SH, [16 * Math.cos(a + .4), 16 * Math.sin(a + .4)]), HA = add(EL, [16 * Math.cos(a), 16 * Math.sin(a)]);
+  const ba = a - .1, d = [Math.cos(ba), Math.sin(ba)], n = [-d[1], d[0]], B = (l, wd) => add(HA, [d[0] * l + n[0] * wd, d[1] * l + n[1] * wd]);
+  ink.shape(m([B(6, -3.5), B(80, -3), B(95, 0), B(80, 3), B(6, 3.5)]), '#D9DFE3', 2); ink.line(m([B(10, 0), B(78, 0)]), .9, { alpha: .5 });
+  ink.shape(m([B(3, -10), B(7, -10), B(7, 10), B(3, 10)]), '#E8B93A', 1.8); ink.shape(m([B(-9, -2.5), B(3, -2.5), B(3, 2.5), B(-9, 2.5)]), '#5A3A22', 1.6);
+  ink.limb(m([SH, EL, HA]), [11, 9, 8], P.tunic); ink.shape(m(ell(HA[0], HA[1], 5, 5)), SKIN, 1.6);
+  return { blade: T(B(72, 0)) };
+}
+
+function background(F) {
+  ctx.fillStyle = '#CFE3EC'; ctx.fillRect(0, 0, DW, DH);
+  for (let i = 0; i < 3; i++) { const x = ((60 + i * 260 + F * .6) % 880) - 60, y = 50 + i * 18; ink.shape([[x, y], [x + 20, y - 18], [x + 48, y - 20], [x + 70, y - 6], [x + 64, y + 8], [x + 8, y + 8]], '#FAFAF6', 1.4, { alpha: .6 }); }
+  ink.shape([[0, 260], [90, 214], [200, 236], [300, 206], [420, 232], [540, 200], [748, 230], [748, 380], [0, 380]], '#A9C47E', 1.6, { alpha: .7 });
+  ink.shape([[0, 300], [150, 282], [330, 296], [500, 280], [748, 292], [748, 420], [0, 420]], '#D8BF88', 1.6, { alpha: .6 });
+  const hr = Inkline.rng(77);
+  for (let k = 0; k < 15; k++) { const x = 20 + k * 48 + hr() * 20, y = 318 + hr() * 80; ink.line([[x, y], [x + 3, y - 7]], 1.2, { alpha: .6 }); ink.line([[x + 5, y], [x + 9, y - 5]], 1, { alpha: .5 }); }
+}
+
+/* f = video frame at 24 fps. Poses change on twos (F = f/2). Returns true at clash frames (for SFX cues). */
+window.renderFrame = function (f, clean = false) {
+  if (clean !== ink.opts.clean) ink = Inkline.canvas(ctx, { seed: 11, boilEvery: 2, clean });
+  const F = Math.floor(f / 2);
+  ink.frame(f);
+  const t = (F % 40) / 40, dd = 70 * (.5 + .5 * Math.cos(t * TAU)), sw = .5 - .5 * Math.cos(t * TAU), hit = t > .47 && t < .6;
+  ctx.setTransform(K, 0, 0, K, (C.width - DW * K) / 2, 0);
+  if (hit && !clean) ctx.translate((ink.rand() - .5) * 7, (ink.rand() - .5) * 5);   // impact shake
+  background(F);
+  const cx = DW / 2, lx = cx - 150 - dd, rx = cx + 150 + dd, gy = 304;
+  if (t > .12 && t < .47) for (let i = 0; i < 4; i++) {          // speed lines while charging
+    ink.line([[lx - 120 - i * 6, 230 + i * 16], [lx - 80, 230 + i * 16]], 1.4, { alpha: .5 });
+    ink.line([[rx + 80, 230 + i * 16], [rx + 120 + i * 6, 230 + i * 16]], 1.4, { alpha: .5 });
+  }
+  if (!clean) [[lx - 60, 1 + .3 * Math.sin(F)], [rx + 60, 1 + .3 * Math.cos(F)]].forEach(([x, s]) =>
+    ink.shape([[x - 14 * s, 366], [x - 10 * s, 356 - 6 * s], [x, 352 - 2 * s], [x + 10 * s, 356 - 6 * s], [x + 15 * s, 366], [x, 369]], '#EADBB8', 1.4, { alpha: .6 }));
+  const A = duelist(lx, gy, 1, 1, sw, F / 8), B = duelist(rx, gy, -1, 2, sw, F / 8 + .3);
+  if (hit) {
+    const c = lerp(A.blade, B.blade, .5);
+    ink.burst(c[0], c[1], 14, 34, '#FFD54A', 8, 2);
+    ctx.save(); ctx.translate(c[0] - 20, c[1] - 46); ctx.rotate(-.12);
+    ctx.font = '900 30px "Arial Black", Impact, sans-serif'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+    ctx.lineWidth = 5; ctx.strokeStyle = '#261C16'; ctx.strokeText('CLANG!', 0, 0); ctx.fillStyle = '#FFD54A'; ctx.fillText('CLANG!', 0, 0); ctx.restore();
+  }
+  ink.grain(.7);
+  return hit;
+};
+
+// Loop when opened directly in a browser (the renderer sets window.__RENDER__ to stop this).
+if (!window.__RENDER__) { let f = 0; setInterval(() => window.renderFrame(f++), 1000 / 24); }
+</script>
+</body></html>
